@@ -1,0 +1,136 @@
+// =====================================================================
+//  PTRe1 Adjustment Modules: dialogue fonts & voices test
+//  Paste into a Dialogue region behavior (Start with: Interact) or a
+//  tile's Dialogue section. Every section returns to the menu.
+//
+//  Set-up:
+//    - Configure Adjustments → "Dialogue voices" on (the default).
+//    - DGA's Interact volume above 0 (voices play at that volume).
+//    - For the Unown and font pages: upload an Unown font under
+//      Configure Settings → Additional Fonts, with "Unown" in its
+//      name, then reload. Without one, {unown} shows plain capitals
+//      and the GM gets a warning (that's the expected fallback).
+//    - The file voices use Foundry's own core sounds, so they work in
+//      any world.
+//    - Test as a player too: the GM may have reduced motion off while
+//      a player has it on (then there's no typing and no sound).
+// =====================================================================
+
+[start]
+@Tester: {type}Fonts and voices test. You should hear a beep about every other letter.{/}
+@
+-> menu
+
+[menu]
+{type}What should we test?{/}
+> Default beep -> beep
+> Blip vs babble -> styles
+> Sound files -> files
+> Speaker voices -> speakers
+> Fonts & Unown -> fonts
+> Edge cases -> edges
+
+// ---------------------------------------------------------------- default
+[beep]
+!voice beep
+{type}This is the default voice: a short square-wave beep, Undertale style.{/}
+---
+{type}Pauses! At punctuation, see? Commas, semicolons; colons: and an ellipsis…{/}
+---
+{type}Punctuation is silent: !!! ??? ... ,,, (no beeps for those).{/}
+---
+Untyped text, like this page, makes no sound at all.
+---
+{type}{wave}{rainbow}Typed, waving and rainbow, still beeping in time.{/}{/}{/}
+-> menu
+
+// ---------------------------------------------------------------- styles
+[styles]
+!voice beep 0.6
+{type}Blip at pitch 0.6: low and slow-sounding.{/}
+---
+!voice beep 1.8
+{type}Blip at pitch 1.8: high and squeaky.{/}
+---
+!voice beep babble
+{type}Babble: the pitch follows each letter, so the same word sounds the same.{/}
+---
+!voice beep babble
+{type}banana banana banana{/}
+---
+!voice beep 1.5 babble
+{type}High babble, like a small villager chattering away happily!{/}
+---
+!voice off
+{type}Voice off: this page is typed in silence.{/}
+-> menu
+
+// ---------------------------------------------------------------- files
+[files]
+!voice sounds/lock.wav
+{type}A sound file voice: Foundry's lock click, at normal pitch.{/}
+---
+!voice sounds/lock.wav 1.6
+{type}The same click at pitch 1.6.{/}
+---
+!voice sounds/lock.wav,sounds/notify.wav babble
+{type}Babble with two files: each sound picks one at random.{/}
+---
+!voice sounds/notify.wav 2
+{type}A long clip: each new sound should cut off the previous one, not pile up.{/}
+---
+!voice sounds/no-such-file.ogg
+{type}A missing file: silent, with a warning in the console (F12).{/}
+-> menu
+
+// ---------------------------------------------------------------- speakers
+[speakers]
+!voice beep
+!voice Oak = beep 0.7
+!voice Professor Elm = beep 1.4 babble
+!voice Nurse=sounds/lock.wav 1.3
+@Oak: {type}I have my own low voice.{/}
+@Professor Elm: {type}And I babble at a higher pitch!{/}
+@Nurse: {type}I click. "Nurse=..." with no spaces works too.{/}
+@Somebody: {type}I have no voice of my own, so I use the default beep.{/}
+@
+{type}No speaker: the default beep as well.{/}
+---
+!voice Oak = off
+@Oak: {type}Oak is silenced now; the others keep theirs.{/}
+@Professor Elm: {type}Still babbling!{/}
+@
+!voice beep
+-> menu
+
+// ---------------------------------------------------------------- fonts
+[fonts]
+{font:Signika}This line is in Signika (a core Foundry font).{/}
+{font:signika}Font names ignore case: signika works too.{/}
+{font:Modesto Condensed}{big}Modesto Condensed, another core font.{/}{/}
+---
+{unown}{big}Hello trainer!{/}{/}
+(Should read HELLO TRAINER! in Unown glyphs.)
+---
+{unown}{big}Héllo, it's {trainer}: 123 Pokémon?!{/}{/}
+(Accents removed, digits and other punctuation dropped: HELLO ITS <NAME> POKEMON?!)
+---
+{type}{unown}{big}Typed Unown, with a voice.{/}{/}{/}
+---
+Side by side: normal text, then {unown}the same in unown{/}, then normal again.
+-> menu
+
+// ---------------------------------------------------------------- edges
+[edges]
+{font:Not A Real Font}A font that doesn't exist falls back to the default.{/}
+---
+{font:bad;name}A bad font name stays as written.{/}
+---
+{type}Close this box halfway through typing: the sound should stop at once, and the next box should start clean. Keep reading, keep reading, keep reading…{/}
+---
+{type}Press Enter quickly through several typed pages in a row.{/}
+---
+{type}Each page restarts its own typing.{/}
+---
+{type}No overlapping beeps from earlier pages should be heard.{/}
+-> menu
