@@ -22,6 +22,7 @@
  *   text                           a page; blank line or --- for the next page
  *   {red}…{/} {#3cf}…{/} {b} {i} {u} {big} {small}   styles; {/} closes
  *   {flash1-3} {glow1-3} {rainbow} {wave} {wave2} {shake} {jitter} {pulse} {scroll} {slide} {fade} {type}   effects
+ *   {font:Name}…{/}  {unown}…{/}   a loaded font / Unown glyphs (A–Z ? ! only; the rest is dropped)
  *   {trainer} {pokemon} {lead} {actor} {user} {flag:x} {actor:x} {world:x}   names / values
  *   @Name  /  @Name: text  /  @    speaker shown before the text (@ alone clears it)
  *   > Label -> node                choice;  > Label [check] -> node  only if the check passes
@@ -30,6 +31,7 @@
  *   !macro <name or UUID>
  *   !portrait <actor | image | off>   framed portrait window beside the text box
  *   !sound <file>   !cry [name | lead]
+ *   !voice [Name =] <off | beep | file[,file…]> [pitch] [blip | babble]   sound of {type} text
  *   !roll <skill> <dc> [token | best | choose] -> pass | fail    a real PTR skill check
  *   !chance <percent> -> hit | miss
  *   !pay <amount> -> paid | broke     !earn <amount>
@@ -62,6 +64,7 @@ import { MODULE_ID, featureEnabled } from "./feature-toggles.js";
 
 import { DGA, POKEMON_ASSETS, afterModuleInit } from "./dylan-modules.js";
 import { openPortrait, playCry } from "./field-move-cry.js";
+import { DEFAULT_VOICE, loadVoice, parseVoice, voiceAttr } from "./dialogue-voice.js";
 
 export const TYPE = `${MODULE_ID}.dialogue`;
 const FEATURE = "dialogues";
@@ -107,6 +110,7 @@ const COMMAND_RE = /^!([a-z][a-z-]*)\b\s*(.*?)\s*(?:->\s*([^|\s]*)\s*(?:\|\s*(\S
 const COMMANDS = {
   portrait: (a) => (a.length ? null : "needs an actor, an image or off"),
   sound: (a) => (a.length ? null : "needs a sound file"),
+  voice: (a) => parseVoice(a).error ?? null,
   cry: () => null,
   roll: (a) => (a.length >= 2 && Number.isFinite(Number(a[1])) && (!a[2] || ["token", "best", "choose"].includes(a[2].toLowerCase())) ? null : "needs <skill> <dc> [token | best | choose]"),
   chance: (a) => (a.length === 1 && Number.isFinite(Number(a[0])) ? null : "needs a percentage"),
@@ -306,25 +310,76 @@ export const SPAN_FX = ["big", "small", "shake", "pulse", "fade", "slide", "flas
 /** Effects on each letter (wave, typewriter…): the text inside is split into letters. */
 export const LETTER_FX = ["wave", "wave2", "jitter", "rainbow", "type"];
 
+/** Typewriter pause after punctuation, in letters' worth of time. */
+const PUNCTUATION_PAUSE = { ".": 6, "!": 6, "?": 6, "…": 8, ",": 3, ";": 3, ":": 3 };
+
+/** Fonts Foundry loaded (core fonts plus the GM's Additional Fonts). */
+function availableFonts() {
+  const FC = foundry.applications?.settings?.menus?.FontConfig ?? globalThis.FontConfig;
+  try {
+    const list = FC?.getAvailableFonts?.();
+    if (list?.length) return list;
+  } catch {}
+  return Object.keys(globalThis.CONFIG?.fontDefinitions ?? {});
+}
+
+/** "{font:Name}" -> a CSS font-family, or null for a name that isn't a plain font name. */
+export function fontFamily(name) {
+  const wanted = String(name ?? "").trim();
+  if (!wanted || /[^\p{L}\p{N} _.\-]/u.test(wanted)) return null;
+  const known = availableFonts().find((f) => f.toLowerCase() === wanted.toLowerCase());
+  return `'${known ?? wanted}', sans-serif`;
+}
+
+let warnedUnown = false;
+/** The Unown font: the first loaded font with "unown" in its name. */
+function unownFont() {
+  const found = availableFonts().find((f) => /unown/i.test(f));
+  if (!found && !warnedUnown && globalThis.game?.user?.isGM) {
+    warnedUnown = true;
+    ui.notifications?.warn("Dialogue: {unown} needs a font with \"Unown\" in its name. Add one under Configure Settings → Additional Fonts; until then the text shows in plain capitals.");
+  }
+  return found ?? "Unown";
+}
+
+/**
+ * Unown text: the alphabet has only A–Z, ? and !, so letters lose accents and become capitals,
+ * and anything else (digits, other punctuation, entities) is dropped. Spaces and tags stay.
+ */
+export function unownText(s) {
+  return String(s).replace(/(<[^>]*>)|([^<]+)/g, (m, tag, text) => (tag ? tag : text
+    .replace(/&[#a-z0-9]+;/gi, "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z?!\s]/g, "")));
+}
+
 /**
  * "{red}Hi {trainer}{/}" -> HTML. Unknown {…} stays as written; {/} closes the
  * latest effect and anything left open closes at the end.
  */
 export function renderMarkup(text, placeholder = () => undefined) {
   const src = String(text);
-  const stack = []; // { close, letters }
+  const stack = []; // { close, letters, unown }
   let letterDepth = 0;
+  let unownDepth = 0;
   let index = 0; // letter number, for staggered timing
   let out = "";
 
   // Inside a letter effect, wrap each character (entities count as one); words stay
   // together so lines still wrap between words. Tags (<br>, HTML) pass through.
+  // Punctuation holds the next letter back a little, so typed text pauses at it.
   const letters = (s) => s.replace(/(<[^>]*>)|(\s+)|((?:&[#a-z0-9]+;|[^\s<&]|&)+)/giu, (m, tag, space, word) => {
     if (tag || space) return m;
     const chars = word.match(/&[#a-z0-9]+;|./gsu);
-    return `<span class="ptre1-word">${chars.map((c) => `<span class="ptre1-ch" style="--i:${index++}">${c}</span>`).join("")}</span>`;
+    return `<span class="ptre1-word">${chars.map((c) => {
+      const span = `<span class="ptre1-ch" style="--i:${index++}">${c}</span>`;
+      index += PUNCTUATION_PAUSE[c] ?? 0;
+      return span;
+    }).join("")}</span>`;
   });
   const emit = (s) => {
+    if (unownDepth) s = unownText(s);
     out += letterDepth ? letters(s) : s;
   };
 
@@ -341,13 +396,22 @@ export function renderMarkup(text, placeholder = () => undefined) {
       if (top) {
         out += top.close;
         if (top.letters) letterDepth--;
+        if (top.unown) unownDepth--;
       }
       continue;
     }
     let open = null;
     let close = "</span>";
     let perLetter = false;
-    if (COLORS[low] || /^#[0-9a-f]{3,8}$/i.test(tag)) open = `<span style="color:${COLORS[low] ?? tag}">`;
+    let unown = false;
+    const font = /^font:(.+)$/i.exec(tag);
+    if (low === "unown") {
+      open = `<span class="ptre1-unown" style="font-family:${fontFamily(unownFont()) ?? "'Unown'"}">`;
+      unown = true;
+    } else if (font) {
+      const family = fontFamily(font[1]);
+      if (family) open = `<span style="font-family:${family}">`;
+    } else if (COLORS[low] || /^#[0-9a-f]{3,8}$/i.test(tag)) open = `<span style="color:${COLORS[low] ?? tag}">`;
     else if (STYLE_TAGS[low]) {
       open = `<${STYLE_TAGS[low]}>`;
       close = `</${STYLE_TAGS[low]}>`;
@@ -362,8 +426,9 @@ export function renderMarkup(text, placeholder = () => undefined) {
     if (open) {
       if (perLetter && !letterDepth) index = 0;
       out += open;
-      stack.push({ close, letters: perLetter });
+      stack.push({ close, letters: perLetter, unown });
       if (perLetter) letterDepth++;
+      if (unown) unownDepth++;
       continue;
     }
     const value = placeholder(tag);
@@ -374,9 +439,9 @@ export function renderMarkup(text, placeholder = () => undefined) {
   return out;
 }
 
-async function toHTML(lines, speaker, placeholder) {
+async function toHTML(lines, speaker, placeholder, voice = null) {
   const name = speaker ? `<span class="ptre1-dlg-speaker">${renderMarkup(speaker, placeholder)}:</span> ` : "";
-  const html = `<p>${name}${renderMarkup(lines.join("<br>"), placeholder)}</p>`;
+  const html = `<p${voiceAttr(voice)}>${name}${renderMarkup(lines.join("<br>"), placeholder)}</p>`;
   const TextEditor = foundry.applications?.ux?.TextEditor?.implementation;
   return TextEditor ? TextEditor.enrichHTML(html) : html;
 }
@@ -1036,6 +1101,13 @@ async function runCommand(step, ctx) {
       playSound(args.join(" "), volume);
       return true;
     }
+    case "voice": {
+      const { speaker, voice } = parseVoice(args);
+      if (speaker) ctx.voices.set(speaker, voice);
+      else ctx.voice = voice;
+      if (voice) await loadVoice(voice);
+      return true;
+    }
     case "cry": return cmdCry(args, ctx);
     case "roll": return cmdRoll(args, ctx);
     case "chance": return Math.random() * 100 < Number(args[0]);
@@ -1237,7 +1309,11 @@ async function converse(tokenDoc, source) {
 
   await loadPredicateEngine();
   const members = partyOf(tokenDoc);
-  const ctx = { tokenDoc, members, source, title: source.cfg.title || source.name, closePortrait: null };
+  const ctx = { tokenDoc, members, source, title: source.cfg.title || source.name, closePortrait: null, voice: DEFAULT_VOICE, voices: new Map() };
+  const voiceOf = (speaker) => {
+    const key = String(speaker ?? "").trim().toLowerCase();
+    return key && ctx.voices.has(key) ? ctx.voices.get(key) : ctx.voice;
+  };
   ctx.placeholder = placeholderFor(ctx);
   const check = (text) => {
     try {
@@ -1253,9 +1329,9 @@ async function converse(tokenDoc, source) {
   const scope = { actor: tokenDoc.actor, token: tokenDoc.object, region: source.region ?? null, behavior: source.behavior ?? null, tile: source.tile ?? null, party: members };
   try {
     return await runScript(script, {
-      page: async (lines, speaker) => showPage(ctx.title, await toHTML(lines, speaker, ctx.placeholder)),
+      page: async (lines, speaker) => showPage(ctx.title, await toHTML(lines, speaker, ctx.placeholder, voiceOf(speaker))),
       choose: async (lines, choices, speaker) =>
-        showButtons(ctx.title, lines.length ? await toHTML(lines, speaker, ctx.placeholder) : "", choices.map((c) => renderMarkup(c.label, ctx.placeholder))),
+        showButtons(ctx.title, lines.length ? await toHTML(lines, speaker, ctx.placeholder, voiceOf(speaker)) : "", choices.map((c) => renderMarkup(c.label, ctx.placeholder))),
       check,
       macro: (ref, node) => runMacro(ref, { ...scope, node }),
       command: async (step, node) => {
@@ -1452,7 +1528,7 @@ async function onTileInteract(tile, tokenDoc) {
  *  Region behavior type
  * ------------------------------------------------------------------ */
 
-const SCRIPT_HINT = "[node] starts a node; text lines are pages (blank line or --- for a new page); \"> Label -> node\" adds a choice (\"> Label [check] -> node\" only if the check passes); \"-> node\" jumps; !if <check> -> node. Text: {red}…{/}, {b}, effects such as {wave}, {flash1}, {glow1}, {rainbow}, {shake}, {scroll}, {type}, placeholders such as {trainer}, and @Speaker. Commands: !macro, !portrait, !sound, !cry, !roll <skill> <dc> -> pass | fail, !chance, !pay, !earn, !take, !give, !set / !add / !clear flags, !ask-gm. !enter (or !done) ends in success; !stay ends without (the default). Full list in the module README.";
+const SCRIPT_HINT = "[node] starts a node; text lines are pages (blank line or --- for a new page); \"> Label -> node\" adds a choice (\"> Label [check] -> node\" only if the check passes); \"-> node\" jumps; !if <check> -> node. Text: {red}…{/}, {b}, {font:Name}, {unown}, effects such as {wave}, {flash1}, {glow1}, {rainbow}, {shake}, {scroll}, {type}, placeholders such as {trainer}, and @Speaker. Commands: !macro, !portrait, !sound, !voice, !cry, !roll <skill> <dc> -> pass | fail, !chance, !pay, !earn, !take, !give, !set / !add / !clear flags, !ask-gm. !enter (or !done) ends in success; !stay ends without (the default). Full list in the module README.";
 const REPEAT_CHOICES = { always: "Every time", token: "Once per token", actor: "Once per actor" };
 
 function makeBehaviorType() {

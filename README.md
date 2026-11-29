@@ -214,7 +214,9 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
   | `{pulse}` | grows and shrinks |
   | `{scroll}` | scrolls across the box, right to left, on its own line |
   | `{slide}` / `{fade}` | slides down into place / fades in, once |
-  | `{type}` | typewriter: letters appear one at a time |
+  | `{type}` | typewriter: letters appear one at a time, pausing at punctuation, with a voice (see `!voice`) |
+  | `{font:Name}…{/}` | any font Foundry has loaded, e.g. one the GM added under **Configure Settings → Additional Fonts** |
+  | `{unown}…{/}` | Unown glyphs, in the first loaded font with "Unown" in its name. The Unown alphabet has only A–Z, `?` and `!`: letters become capitals without accents, and digits and other punctuation are dropped. Without such a font the text shows in plain capitals (the GM gets a warning) |
 
   `{/}` closes the latest effect; anything still open closes at the end of the page. Effects
   combine, e.g. `{type}{wave}{red}It's coming…{/}{/}{/}` types out red, waving text. Motion
@@ -231,6 +233,7 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
   |---|---|---|
   | `!portrait Pika` / `!portrait lead` / `!portrait pics/oak.webp` / `!portrait off` | the framed portrait window (as for field moves) beside the text box until changed, turned off, or the dialogue ends | it opened |
   | `!sound sfx/door.ogg` | plays a sound for this player (DGA's Interact volume) | always |
+  | `!voice beep` / `!voice sfx/blip.ogg 1.2` / `!voice sfx/a.ogg,sfx/o.ogg babble` / `!voice Oak = sfx/oak.ogg 0.8` / `!voice off` | the sound of `{type}` text from here on: `beep` (a synthesised tone, the default) or sound files, a pitch (0.25–4), and a style: `blip` (the same sound each time, like Undertale) or `babble` (pitch follows each letter, a random file of several, like Animal Crossing). `Name = …` gives that `@Name` speaker their own voice. Sounds play about every other letter, at DGA's Interact volume; punctuation is silent. Off in Configure Adjustments → Dialogue voices | always |
   | `!cry` / `!cry Pika` | plays a Pokémon's cry (Pokémon Assets); no name = the token's Pokémon | it played |
   | `!roll athletics 15` | a real PTR skill check (chat card, modifiers, rule elements) against the DC; who rolls: `token` (default), `best` (highest rank in the party), `choose` (the player picks) | total ≥ DC |
   | `!chance 30` | random, out of 100 | the roll is under 30 |
