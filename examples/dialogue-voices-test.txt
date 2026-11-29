@@ -27,6 +27,7 @@
 {type}What should we test?{/}
 > Default beep -> beep
 > Typing speed -> speed
+> Looping text -> loop
 > Blip vs babble -> styles
 > Sound files -> files
 > Speaker voices -> speakers
@@ -65,6 +66,20 @@ Untyped text appears at once, {type}and the typed part follows.{/}
 ---
 !voice beep babble
 {type:slow}{wave}Slow babble, waving.{/}{/}
+-> menu
+
+// ---------------------------------------------------------------- loop
+[loop]
+{loop}This line types itself out again until you continue.{/}
+---
+!voice beep babble
+{loop:0.5}{rainbow}Quick loop, babbling, 0.5 s hold.{/}{/}
+---
+Static text stays put, while {loop:2}{type:slow}only this part repeats...{/}{/}
+---
+{type}This types once,{/} {loop}and this keeps looping without waiting for the first part again.{/}
+---
+{loop:abc}A bad hold stays as written.{/}
 -> menu
 
 // ---------------------------------------------------------------- styles

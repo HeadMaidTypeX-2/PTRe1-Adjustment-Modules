@@ -216,6 +216,7 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
   | `{slide}` / `{fade}` | slides down into place / fades in, once |
   | `{type}` | typewriter: letters appear one at a time, pausing at punctuation, with a voice (see `!voice`) |
   | `{type:slow}` / `{type:fast}` / `{type:0.5}` | typewriter at another speed: `slowest`, `slower`, `slow`, `normal`, `fast`, `faster`, `fastest`, or a multiple of normal (0.1–10; normal is 25 letters a second). Speeds can change mid-page; typed spans on one page play one after another |
+  | `{loop}…{/}` / `{loop:3}…{/}` | typed text that, once finished, waits (1.5 s, or the seconds given, 0–30) and types out again, with its voice, until the player continues. Put `{type:slow}` etc. inside for another speed. Only the loop repeats; the rest of the page stays |
   | `{font:Name}…{/}` | any font Foundry has loaded, e.g. one the GM added under **Configure Settings → Additional Fonts** |
   | `{unown}…{/}` / `{unown:Font Name}…{/}` | Unown glyphs, in the first font with "Unown" or "Unknown" in its name (or the font named). The Unown alphabet has only A–Z, `?` and `!`: letters become capitals without accents, and digits and other punctuation are dropped. Without such a font the text shows in plain capitals (the GM gets a warning) |
 

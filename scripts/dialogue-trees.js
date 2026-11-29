@@ -23,6 +23,7 @@
  *   {red}…{/} {#3cf}…{/} {b} {i} {u} {big} {small}   styles; {/} closes
  *   {flash1-3} {glow1-3} {rainbow} {wave} {wave2} {shake} {jitter} {pulse} {scroll} {slide} {fade} {type}   effects
  *   {type:slow} {type:fast} {type:0.5} …   typing speed (slowest … fastest, or 0.1–10 × normal)
+ *   {loop}…{/}  {loop:3}…{/}       typed text that types out again after a hold (seconds) until the box closes
  *   {font:Name}…{/}  {unown}…{/}  {unown:Name}…{/}   a font / Unown glyphs (A–Z ? ! only; the rest is dropped)
  *   {trainer} {pokemon} {lead} {actor} {user} {flag:x} {actor:x} {world:x}   names / values
  *   @Name  /  @Name: text  /  @    speaker shown before the text (@ alone clears it)
@@ -316,6 +317,13 @@ const TYPE_STEP = 0.04;
 const PUNCTUATION_PAUSE = { ".": 6, "!": 6, "?": 6, "…": 8, ",": 3, ";": 3, ":": 3 };
 const TYPE_SPEEDS = { slowest: 0.25, slower: 0.33, slow: 0.5, normal: 1, fast: 2, faster: 3, fastest: 4 };
 
+/** "{loop}" / "{loop:3}" -> seconds to hold the finished text before typing it again (default 1.5), or null. */
+export function loopHold(value) {
+  if (value === undefined) return 1.5;
+  const n = Number(String(value).trim());
+  return String(value).trim() && Number.isFinite(n) && n >= 0 && n <= 30 ? n : null;
+}
+
 /** "{type:slow}" / "{type:1.5}" -> speed multiplier, or null for anything else. */
 export function typeSpeed(value) {
   const v = String(value ?? "").trim().toLowerCase();
@@ -430,8 +438,14 @@ export function renderMarkup(text, placeholder = () => undefined) {
     const font = /^font:(.+)$/i.exec(tag);
     const unownAs = /^unown:(.+)$/i.exec(tag);
     const typeAs = /^type:(.+)$/i.exec(tag);
-    const speed = low === "type" ? 1 : typeAs ? typeSpeed(typeAs[1]) : null;
-    if (speed) {
+    const loopAs = /^loop(?::(.+))?$/i.exec(tag);
+    const hold = loopAs ? loopHold(loopAs[1]) : null;
+    const speed = low === "type" || hold !== null ? 1 : typeAs ? typeSpeed(typeAs[1]) : null;
+    if (hold !== null) {
+      // A typed span that types itself out again after `hold` seconds (see restartLoops).
+      open = `<span class="ptre1-loop ptre1-fx-type" data-hold="${hold}">`;
+      perLetter = true;
+    } else if (speed) {
       open = `<span class="ptre1-fx-type">`;
       perLetter = true;
     } else if (low === "unown" || unownAs) {
@@ -475,6 +489,28 @@ async function toHTML(lines, speaker, placeholder, voice = null) {
   const html = `<p${voiceAttr(voice)}>${name}${renderMarkup(lines.join("<br>"), placeholder)}</p>`;
   const TextEditor = foundry.applications?.ux?.TextEditor?.implementation;
   return TextEditor ? TextEditor.enrichHTML(html) : html;
+}
+
+/**
+ * {loop}: when a loop's last typed letter appears, wait its hold time, then restart its
+ * letters' animations so it types out again (and its voice plays again), until the box
+ * closes. Restarts skip the time before the loop's first letter (a negative reveal delay),
+ * so text typed earlier on the page isn't waited for again.
+ */
+function restartLoops(ev) {
+  if (ev.animationName !== "ptre1-type") return;
+  const loop = ev.target?.closest?.(".ptre1-loop");
+  if (!loop) return;
+  const typed = loop.querySelectorAll(".ptre1-ch");
+  if (ev.target !== typed[typed.length - 1]) return;
+  setTimeout(() => {
+    if (!loop.isConnected) return;
+    const first = parseFloat(typed[0]?.style.getPropertyValue("--t")) || 0;
+    loop.style.setProperty("--fx-rd", `${-first}s`);
+    loop.classList.add("ptre1-loop-reset");
+    void loop.offsetWidth; // apply "no animation" before putting it back, so it starts over
+    loop.classList.remove("ptre1-loop-reset");
+  }, Number(loop.dataset.hold ?? 1.5) * 1000);
 }
 
 /* ------------------------------------------------------------------ *
@@ -1563,7 +1599,7 @@ async function onTileInteract(tile, tokenDoc) {
  *  Region behavior type
  * ------------------------------------------------------------------ */
 
-const SCRIPT_HINT = "[node] starts a node; text lines are pages (blank line or --- for a new page); \"> Label -> node\" adds a choice (\"> Label [check] -> node\" only if the check passes); \"-> node\" jumps; !if <check> -> node. Text: {red}…{/}, {b}, {font:Name}, {unown}, effects such as {wave}, {flash1}, {glow1}, {rainbow}, {shake}, {scroll}, {type}, placeholders such as {trainer}, and @Speaker. Commands: !macro, !portrait, !sound, !voice, !cry, !roll <skill> <dc> -> pass | fail, !chance, !pay, !earn, !take, !give, !set / !add / !clear flags, !ask-gm. !enter (or !done) ends in success; !stay ends without (the default). Full list in the module README.";
+const SCRIPT_HINT = "[node] starts a node; text lines are pages (blank line or --- for a new page); \"> Label -> node\" adds a choice (\"> Label [check] -> node\" only if the check passes); \"-> node\" jumps; !if <check> -> node. Text: {red}…{/}, {b}, {font:Name}, {unown}, effects such as {wave}, {flash1}, {glow1}, {rainbow}, {shake}, {scroll}, {type}, {type:slow}, {loop}, placeholders such as {trainer}, and @Speaker. Commands: !macro, !portrait, !sound, !voice, !cry, !roll <skill> <dc> -> pass | fail, !chance, !pay, !earn, !take, !give, !set / !add / !clear flags, !ask-gm. !enter (or !done) ends in success; !stay ends without (the default). Full list in the module README.";
 const REPEAT_CHOICES = { always: "Every time", token: "Once per token", actor: "Once per actor" };
 
 function makeBehaviorType() {
@@ -1741,13 +1777,14 @@ const STYLE = `
     animation-timing-function: ease-in-out, linear, linear;
     animation-iteration-count: infinite, infinite, 1;
     animation-fill-mode: none, none, none;
-    animation-delay: calc(var(--i, 0) * var(--fx-ms, 0s)), calc(var(--i, 0) * var(--fx-cs, 0s)), 0s;
+    animation-delay: calc(var(--i, 0) * var(--fx-ms, 0s)), calc(var(--i, 0) * var(--fx-cs, 0s)), var(--fx-rd, 0s);
   }
   .ptre1-fx-wave { --fx-m: ptre1-wave; --fx-md: 1.2s; --fx-ms: -0.1s; }
   .ptre1-fx-wave2 { --fx-m: ptre1-wave2; --fx-md: 1.4s; --fx-ms: -0.1s; }
   .ptre1-fx-jitter { --fx-m: ptre1-jitter; --fx-md: 0.3s; --fx-ms: -0.07s; }
   .ptre1-fx-rainbow { --fx-c: ptre1-rainbow; --fx-cd: 2s; --fx-cs: -0.12s; }
   .ptre1-fx-type { --fx-r: ptre1-type; }
+  .ptre1-loop-reset .ptre1-ch { animation: none !important; }
 
   @keyframes ptre1-shake {
     0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1px, 1px); }
@@ -1812,6 +1849,7 @@ Hooks.once("init", () => {
 
   Hooks.on("preMoveToken", onPreMoveToken);
   Hooks.on("renderTileConfig", onRenderTileConfig);
+  document.addEventListener("animationend", restartLoops, true);
 
   // DGA's Interact key: facing a region / tile calls each registered interaction.
   afterModuleInit(DGA, (dga) => {
