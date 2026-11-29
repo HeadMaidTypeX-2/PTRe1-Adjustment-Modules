@@ -506,7 +506,7 @@ function restartLoops(ev) {
   setTimeout(() => {
     if (!loop.isConnected) return;
     const first = parseFloat(typed[0]?.style.getPropertyValue("--t")) || 0;
-    loop.style.setProperty("--fx-rd", `${-first}s`);
+    loop.style.setProperty("--fx-rd", `${0.01 - first}s`); // 10 ms, as for any first letter
     loop.classList.add("ptre1-loop-reset");
     void loop.offsetWidth; // apply "no animation" before putting it back, so it starts over
     loop.classList.remove("ptre1-loop-reset");
@@ -1767,13 +1767,14 @@ const STYLE = `
 
   /* ---- per-letter effects: each slot (motion / colour / reveal) can be combined ---- */
   .ptre1-word { display: inline-block; white-space: nowrap; }
-  /* The reveal slot (typewriter) keeps letter N hidden for N x step, then simply ends: no
-     fill-mode holding a final state and no opacity (which runs on the compositor and could
+  /* The reveal slot (typewriter) keeps each letter hidden until its --t, then simply ends: no
+     less than 10 ms, because a 0 s animation may never fire animationend, and the voices
+     listen for it. No fill-mode holding a final state and no opacity (which runs on the compositor and could
      flicker or leave letters invisible on a busy canvas). Once it ends, the letter is visible. */
   .ptre1-ch {
     display: inline-block; white-space: pre;
     animation-name: var(--fx-m, none), var(--fx-c, none), var(--fx-r, none);
-    animation-duration: var(--fx-md, 1s), var(--fx-cd, 1s), var(--t, 0s);
+    animation-duration: var(--fx-md, 1s), var(--fx-cd, 1s), max(var(--t, 0s), 0.01s);
     animation-timing-function: ease-in-out, linear, linear;
     animation-iteration-count: infinite, infinite, 1;
     animation-fill-mode: none, none, none;

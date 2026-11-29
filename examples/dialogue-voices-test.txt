@@ -29,6 +29,7 @@
 > Typing speed -> speed
 > Looping text -> loop
 > Blip vs babble -> styles
+> Kana voices -> kana
 > Sound files -> files
 > Speaker voices -> speakers
 > Fonts & Unown -> fonts
@@ -80,6 +81,34 @@ Static text stays put, while {loop:2}{type:slow}only this part repeats...{/}{/}
 {type}This types once,{/} {loop}and this keeps looping without waiting for the first part again.{/}
 ---
 {loop:abc}A bad hold stays as written.{/}
+-> menu
+
+// ---------------------------------------------------------------- kana
+// Needs the Animal Crossing voice files in assets/sfx/voices/ac/ (user Data).
+[kana]
+!voice assets/sfx/voices/ac/Voice_Futsu kana
+@Normal: {type}Hello there, friend! Want to trade some fruit?{/}
+!voice assets/sfx/voices/ac/Voice_Genki kana 1.1
+@Peppy: {type}Oh my gosh, Pikachu! That's so cute!{/}
+!voice assets/sfx/voices/ac/Voice_Kowai kana 0.9
+@Cranky: {type:slow}Get off my lawn, kid.{/}
+!voice assets/sfx/voices/ac/Voice_Kiza kana
+@Smug: {type}Ah, the scent of Pokémon in the morning.{/}
+!voice assets/sfx/voices/ac/Voice_Otona kana
+@Snooty: {type}Hmph. I suppose you'll do.{/}
+!voice assets/sfx/voices/ac/Voice_Bonyari kana
+@Lazy: {type:slow}Is it snack time yet...?{/}
+!voice assets/sfx/voices/ac/Voice_Hakihaki kana
+@Jock: {type:fast}Let's get those reps in, Rose!{/}
+!voice assets/sfx/voices/ac/Voice_Aneki kana
+@Sisterly: {type}Don't let anyone push you around, okay?{/}
+!voice assets/sfx/voices/ac/Voice_Ghost kana
+@Ghost: {type}Oooh... I only know my vowels...{/}
+@
+{loop:1}{type}Looping kana: hello hello hello{/}{/}
+---
+!voice assets/sfx/voices/nowhere/Voice_Futsu kana
+{type}A wrong path: silent, and the GM gets one warning.{/}
 -> menu
 
 // ---------------------------------------------------------------- styles

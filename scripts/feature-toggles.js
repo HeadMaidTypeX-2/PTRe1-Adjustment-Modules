@@ -54,7 +54,7 @@ export const FEATURES = [
   {
     id: "dialogueVoices", group: "Scenes & regions", live: true,
     title: "Dialogue voices (typewriter sounds)",
-    description: "A sound as {type} text appears in a dialogue, about every other letter, like Undertale or Animal Crossing. The default is a short synthesised beep; scripts pick another with !voice: a sound file or several, a pitch, the blip style (the same sound each time) or babble (pitch follows each letter), a voice per speaker, and !voice reset. Plays at DGA's Interact volume times each player's Dialogue voice volume (module settings). Off: typed text is silent.",
+    description: "A sound as {type} text appears in a dialogue, about every other letter, like Undertale or Animal Crossing. The default is a short synthesised beep; scripts pick another with !voice: a sound file or several, a pitch, the blip style (the same sound each time), babble (pitch follows each letter) or kana (syllable recordings, Animal Crossing style), a voice per speaker, and !voice reset. Plays at DGA's Interact volume times each player's Dialogue voice volume (module settings). Off: typed text is silent.",
   },
 
   // --- Integrations ---------------------------------------------------------

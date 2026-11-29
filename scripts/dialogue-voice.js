@@ -13,7 +13,11 @@
  *   style  "blip"   (Undertale / Deltarune: the same sound at the same pitch)
  *          "babble" (Animal Crossing: pitch set by each letter, plus a little
  *                    randomness, and a random clip when there are several)
- * Script: !voice [Name =] <off | reset | beep | file[,file…]> [pitch] [blip | babble]
+ *          "kana"   (Animal Crossing, properly: a set of syllable recordings; each word
+ *                    is split into syllables (dialogue-kana.js) and each one plays as its
+ *                    first letter appears). srcs[0] is a file pattern with {} for the
+ *                    syllable; a bare prefix gets "_Kana_{}.wav" added.
+ * Script: !voice [Name =] <off | reset | beep | file[,file…] | prefix> [pitch] [blip | babble | kana]
  *
  * Plays through its own Web Audio context at DGA's Interact volume (as !sound does)
  * times each player's own "Dialogue voice volume" (0–200%).
@@ -21,12 +25,13 @@
 
 import { MODULE_ID, featureEnabled } from "./feature-toggles.js";
 import { DGA } from "./dylan-modules.js";
+import { KANA, kanaSyllables } from "./dialogue-kana.js";
 
 export const VOICE_FEATURE = "dialogueVoices";
 const VOLUME_SETTING = "dialogueVoiceVolume";
-const STYLES = ["blip", "babble"];
+const STYLES = ["blip", "babble", "kana"];
 /** Least time between two sounds, in seconds: about every other letter at the typing speed. */
-const GAP = { blip: 0.06, babble: 0.075 };
+const GAP = { blip: 0.06, babble: 0.075, kana: 0.04 };
 
 export const DEFAULT_VOICE = Object.freeze({ srcs: ["beep"], pitch: 1, style: "blip" });
 
@@ -56,7 +61,11 @@ export function parseVoice(args) {
     const n = Number(o);
     if (Number.isFinite(n) && n >= 0.25 && n <= 4) pitch = n;
     else if (STYLES.includes(o.toLowerCase())) style = o.toLowerCase();
-    else return { error: `"${o}" isn't a pitch (0.25–4) or a style (blip, babble)` };
+    else return { error: `"${o}" isn't a pitch (0.25–4) or a style (blip, babble, kana)` };
+  }
+  if (style === "kana") {
+    if (srcs.length !== 1 || srcs[0] === "beep") return { error: "kana needs one file pattern or prefix, e.g. assets/sfx/voices/ac/Voice_Futsu" };
+    if (!srcs[0].includes("{}")) srcs[0] += "_Kana_{}.wav";
   }
   return { speaker, voice: { srcs, pitch, style } };
 }
@@ -90,7 +99,7 @@ function audio() {
 const buffers = new Map(); // src -> AudioBuffer | null (failed) ; pending loads in `loading`
 const loading = new Map(); // src -> Promise
 
-function load(src) {
+function load(src, quiet = false) {
   if (buffers.has(src)) return Promise.resolve(buffers.get(src));
   if (!loading.has(src)) {
     loading.set(src, fetch(src)
@@ -100,7 +109,7 @@ function load(src) {
       })
       .then((data) => audio().decodeAudioData(data))
       .catch((err) => {
-        console.warn(`PTRe1-Adjustment-Modules | Dialogue voice: can't load "${src}"`, err);
+        if (!quiet) console.warn(`PTRe1-Adjustment-Modules | Dialogue voice: can't load "${src}"`, err);
         return null;
       })
       .then((buffer) => {
@@ -112,9 +121,23 @@ function load(src) {
   return loading.get(src);
 }
 
-/** Load a voice's files ahead of its first page. */
-export function loadVoice(voice) {
-  return Promise.all((voice?.srcs ?? []).filter((s) => s !== "beep").map(load));
+const kanaUrl = (voice, syllable) => voice.srcs[0].replaceAll("{}", syllable);
+const warnedKana = new Set();
+
+/**
+ * Load a voice's files ahead of its first page. A kana voice loads its whole syllable set;
+ * syllables the set lacks are skipped quietly (they fall back), and one warning says so if
+ * none loaded at all (usually a wrong path).
+ */
+export async function loadVoice(voice) {
+  if (voice?.style !== "kana") return Promise.all((voice?.srcs ?? []).filter((s) => s !== "beep").map((s) => load(s)));
+  const loaded = await Promise.all([...KANA].map((k) => load(kanaUrl(voice, k), true)));
+  if (!loaded.some(Boolean) && !warnedKana.has(voice.srcs[0])) {
+    warnedKana.add(voice.srcs[0]);
+    const msg = `Dialogue voice: no syllables found at "${kanaUrl(voice, "ka")}" (and the rest of its set). Check the path.`;
+    console.warn(`PTRe1-Adjustment-Modules | ${msg}`);
+    if (game.user?.isGM) ui.notifications?.warn(msg);
+  }
 }
 
 /** DGA's Interact volume times this player's voice volume. */
@@ -136,6 +159,52 @@ function babbleRate(ch) {
 
 let lastAt = -Infinity;
 let lastNode = null;
+let lastGain = null;
+
+/** The syllable that starts at this letter, if any (each word is split once and remembered). */
+const wordSyllables = new WeakMap();
+function syllableAt(el) {
+  const word = el.closest(".ptre1-word") ?? el;
+  let entry = wordSyllables.get(word);
+  if (!entry) {
+    const chars = word.classList.contains("ptre1-ch") ? [word] : [...word.querySelectorAll(".ptre1-ch")];
+    entry = { chars, map: kanaSyllables(chars.map((c) => c.textContent)) };
+    wordSyllables.set(word, entry);
+  }
+  return entry.map.get(entry.chars.indexOf(el));
+}
+
+/** Kana voice: the syllable's recording, or its near / vowel fallback when the set lacks it. */
+function playKana(voice, syllable) {
+  const ac = audio();
+  const now = ac.currentTime;
+  if (now - lastAt < GAP.kana) return;
+  const gainValue = volume();
+  if (gainValue <= 0) return;
+  const vowel = syllable === "n" ? "n" : syllable.at(-1);
+  let buffer = buffers.get(kanaUrl(voice, syllable));
+  if (buffer === null) buffer = buffers.get(kanaUrl(voice, vowel)); // the set lacks it
+  if (!buffer) {
+    if (buffer === undefined) loadVoice(voice); // not loaded yet: this syllable stays silent
+    return;
+  }
+  lastAt = now;
+  // Let the previous syllable fade instead of cutting it, so speech runs together.
+  try {
+    lastGain?.gain.setTargetAtTime(0, now, 0.015);
+    lastNode?.stop(now + 0.08);
+  } catch {}
+  const gain = ac.createGain();
+  gain.gain.value = gainValue;
+  gain.connect(ac.destination);
+  const node = ac.createBufferSource();
+  node.buffer = buffer;
+  node.playbackRate.value = voice.pitch * (0.97 + Math.random() * 0.06);
+  node.connect(gain);
+  node.start(now);
+  lastNode = node;
+  lastGain = gain;
+}
 
 function play(voice, ch) {
   const ac = audio();
@@ -183,6 +252,7 @@ function play(voice, ch) {
   node.connect(gain);
   node.start(now);
   lastNode = node;
+  lastGain = gain;
 }
 
 function onAnimationEnd(ev) {
@@ -192,7 +262,10 @@ function onAnimationEnd(ev) {
   const voice = byId.get(el.closest("[data-ptre1-voice]")?.dataset.ptre1Voice);
   if (!voice || !/[\p{L}\p{N}]/u.test(el.textContent)) return; // punctuation is silent
   try {
-    play(voice, el.textContent);
+    if (voice.style === "kana") {
+      const syllable = syllableAt(el);
+      if (syllable) playKana(voice, syllable);
+    } else play(voice, el.textContent);
   } catch (err) {
     console.warn("PTRe1-Adjustment-Modules | Dialogue voice failed", err);
   }
