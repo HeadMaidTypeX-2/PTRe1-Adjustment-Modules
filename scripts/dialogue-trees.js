@@ -22,7 +22,7 @@
  *   text                           a page; blank line or --- for the next page
  *   {red}…{/} {#3cf}…{/} {b} {i} {u} {big} {small}   styles; {/} closes
  *   {flash1-3} {glow1-3} {rainbow} {wave} {wave2} {shake} {jitter} {pulse} {scroll} {slide} {fade} {type}   effects
- *   {font:Name}…{/}  {unown}…{/}   a loaded font / Unown glyphs (A–Z ? ! only; the rest is dropped)
+ *   {font:Name}…{/}  {unown}…{/}  {unown:Name}…{/}   a font / Unown glyphs (A–Z ? ! only; the rest is dropped)
  *   {trainer} {pokemon} {lead} {actor} {user} {flag:x} {actor:x} {world:x}   names / values
  *   @Name  /  @Name: text  /  @    speaker shown before the text (@ alone clears it)
  *   > Label -> node                choice;  > Label [check] -> node  only if the check passes
@@ -313,14 +313,18 @@ export const LETTER_FX = ["wave", "wave2", "jitter", "rainbow", "type"];
 /** Typewriter pause after punctuation, in letters' worth of time. */
 const PUNCTUATION_PAUSE = { ".": 6, "!": 6, "?": 6, "…": 8, ",": 3, ";": 3, ":": 3 };
 
-/** Fonts Foundry loaded (core fonts plus the GM's Additional Fonts). */
+/** Font families Foundry knows: loaded fonts, core definitions and the GM's Additional Fonts. */
 function availableFonts() {
+  const names = new Set();
   const FC = foundry.applications?.settings?.menus?.FontConfig ?? globalThis.FontConfig;
   try {
-    const list = FC?.getAvailableFonts?.();
-    if (list?.length) return list;
+    for (const f of FC?.getAvailableFonts?.() ?? []) names.add(f);
   } catch {}
-  return Object.keys(globalThis.CONFIG?.fontDefinitions ?? {});
+  for (const f of Object.keys(globalThis.CONFIG?.fontDefinitions ?? {})) names.add(f);
+  try {
+    for (const f of Object.keys(game.settings.get("core", "fonts") ?? {})) names.add(f);
+  } catch {}
+  return [...names];
 }
 
 /** "{font:Name}" -> a CSS font-family, or null for a name that isn't a plain font name. */
@@ -332,12 +336,12 @@ export function fontFamily(name) {
 }
 
 let warnedUnown = false;
-/** The Unown font: the first loaded font with "unown" in its name. */
+/** The Unown font: the first known font with "Unown" (or "Unknown") in its name. */
 function unownFont() {
-  const found = availableFonts().find((f) => /unown/i.test(f));
+  const found = availableFonts().find((f) => /un(?:k?n)?own/i.test(f));
   if (!found && !warnedUnown && globalThis.game?.user?.isGM) {
     warnedUnown = true;
-    ui.notifications?.warn("Dialogue: {unown} needs a font with \"Unown\" in its name. Add one under Configure Settings → Additional Fonts; until then the text shows in plain capitals.");
+    ui.notifications?.warn("Dialogue: {unown} needs a font with \"Unown\" or \"Unknown\" in its name, or name one with {unown:Font Name}. Add fonts under Configure Settings → Additional Fonts; until then the text shows in plain capitals.");
   }
   return found ?? "Unown";
 }
@@ -405,8 +409,10 @@ export function renderMarkup(text, placeholder = () => undefined) {
     let perLetter = false;
     let unown = false;
     const font = /^font:(.+)$/i.exec(tag);
-    if (low === "unown") {
-      open = `<span class="ptre1-unown" style="font-family:${fontFamily(unownFont()) ?? "'Unown'"}">`;
+    const unownAs = /^unown:(.+)$/i.exec(tag);
+    if (low === "unown" || unownAs) {
+      const family = unownAs ? fontFamily(unownAs[1]) : fontFamily(unownFont());
+      open = `<span class="ptre1-unown" style="font-family:${family ?? "'Unown'"}">`;
       unown = true;
     } else if (font) {
       const family = fontFamily(font[1]);

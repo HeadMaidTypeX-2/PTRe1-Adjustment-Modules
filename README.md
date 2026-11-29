@@ -216,7 +216,7 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
   | `{slide}` / `{fade}` | slides down into place / fades in, once |
   | `{type}` | typewriter: letters appear one at a time, pausing at punctuation, with a voice (see `!voice`) |
   | `{font:Name}…{/}` | any font Foundry has loaded, e.g. one the GM added under **Configure Settings → Additional Fonts** |
-  | `{unown}…{/}` | Unown glyphs, in the first loaded font with "Unown" in its name. The Unown alphabet has only A–Z, `?` and `!`: letters become capitals without accents, and digits and other punctuation are dropped. Without such a font the text shows in plain capitals (the GM gets a warning) |
+  | `{unown}…{/}` / `{unown:Font Name}…{/}` | Unown glyphs, in the first font with "Unown" or "Unknown" in its name (or the font named). The Unown alphabet has only A–Z, `?` and `!`: letters become capitals without accents, and digits and other punctuation are dropped. Without such a font the text shows in plain capitals (the GM gets a warning) |
 
   `{/}` closes the latest effect; anything still open closes at the end of the page. Effects
   combine, e.g. `{type}{wave}{red}It's coming…{/}{/}{/}` types out red, waving text. Motion
