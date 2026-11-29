@@ -22,6 +22,7 @@
  *   text                           a page; blank line or --- for the next page
  *   {red}…{/} {#3cf}…{/} {b} {i} {u} {big} {small}   styles; {/} closes
  *   {flash1-3} {glow1-3} {rainbow} {wave} {wave2} {shake} {jitter} {pulse} {scroll} {slide} {fade} {type}   effects
+ *   {type:slow} {type:fast} {type:0.5} …   typing speed (slowest … fastest, or 0.1–10 × normal)
  *   {font:Name}…{/}  {unown}…{/}  {unown:Name}…{/}   a font / Unown glyphs (A–Z ? ! only; the rest is dropped)
  *   {trainer} {pokemon} {lead} {actor} {user} {flag:x} {actor:x} {world:x}   names / values
  *   @Name  /  @Name: text  /  @    speaker shown before the text (@ alone clears it)
@@ -31,7 +32,7 @@
  *   !macro <name or UUID>
  *   !portrait <actor | image | off>   framed portrait window beside the text box
  *   !sound <file>   !cry [name | lead]
- *   !voice [Name =] <off | beep | file[,file…]> [pitch] [blip | babble]   sound of {type} text
+ *   !voice [Name =] <off | reset | beep | file[,file…]> [pitch] [blip | babble]   sound of {type} text
  *   !roll <skill> <dc> [token | best | choose] -> pass | fail    a real PTR skill check
  *   !chance <percent> -> hit | miss
  *   !pay <amount> -> paid | broke     !earn <amount>
@@ -310,8 +311,18 @@ export const SPAN_FX = ["big", "small", "shake", "pulse", "fade", "slide", "flas
 /** Effects on each letter (wave, typewriter…): the text inside is split into letters. */
 export const LETTER_FX = ["wave", "wave2", "jitter", "rainbow", "type"];
 
-/** Typewriter pause after punctuation, in letters' worth of time. */
+/** Typewriter: seconds per letter at normal speed, and the pause after punctuation in letters' worth of time. */
+const TYPE_STEP = 0.04;
 const PUNCTUATION_PAUSE = { ".": 6, "!": 6, "?": 6, "…": 8, ",": 3, ";": 3, ":": 3 };
+const TYPE_SPEEDS = { slowest: 0.25, slower: 0.33, slow: 0.5, normal: 1, fast: 2, faster: 3, fastest: 4 };
+
+/** "{type:slow}" / "{type:1.5}" -> speed multiplier, or null for anything else. */
+export function typeSpeed(value) {
+  const v = String(value ?? "").trim().toLowerCase();
+  if (v in TYPE_SPEEDS) return TYPE_SPEEDS[v];
+  const n = Number(v);
+  return v && Number.isFinite(n) && n >= 0.1 && n <= 10 ? n : null;
+}
 
 /** Font families Foundry knows: loaded fonts, core definitions and the GM's Additional Fonts. */
 function availableFonts() {
@@ -364,22 +375,29 @@ export function unownText(s) {
  */
 export function renderMarkup(text, placeholder = () => undefined) {
   const src = String(text);
-  const stack = []; // { close, letters, unown }
+  const stack = []; // { close, letters, unown, speed }
   let letterDepth = 0;
   let unownDepth = 0;
-  let index = 0; // letter number, for staggered timing
+  let index = 0; // letter number, for staggered motion and colour
+  const speeds = []; // open {type} spans' speeds; the innermost wins
+  let time = 0; // seconds into the page's typing, so typed spans play one after another
   let out = "";
 
   // Inside a letter effect, wrap each character (entities count as one); words stay
   // together so lines still wrap between words. Tags (<br>, HTML) pass through.
-  // Punctuation holds the next letter back a little, so typed text pauses at it.
+  // Typed letters get --t, the moment they appear: each takes one step at the current
+  // speed, and punctuation holds the next letter back a little.
   const letters = (s) => s.replace(/(<[^>]*>)|(\s+)|((?:&[#a-z0-9]+;|[^\s<&]|&)+)/giu, (m, tag, space, word) => {
     if (tag || space) return m;
     const chars = word.match(/&[#a-z0-9]+;|./gsu);
     return `<span class="ptre1-word">${chars.map((c) => {
-      const span = `<span class="ptre1-ch" style="--i:${index++}">${c}</span>`;
-      index += PUNCTUATION_PAUSE[c] ?? 0;
-      return span;
+      let style = `--i:${index++}`;
+      if (speeds.length) {
+        const step = TYPE_STEP / speeds.at(-1);
+        style += `;--t:${time.toFixed(3)}s`;
+        time += step * (1 + (PUNCTUATION_PAUSE[c] ?? 0));
+      }
+      return `<span class="ptre1-ch" style="${style}">${c}</span>`;
     }).join("")}</span>`;
   });
   const emit = (s) => {
@@ -401,6 +419,7 @@ export function renderMarkup(text, placeholder = () => undefined) {
         out += top.close;
         if (top.letters) letterDepth--;
         if (top.unown) unownDepth--;
+        if (top.speed) speeds.pop();
       }
       continue;
     }
@@ -410,7 +429,12 @@ export function renderMarkup(text, placeholder = () => undefined) {
     let unown = false;
     const font = /^font:(.+)$/i.exec(tag);
     const unownAs = /^unown:(.+)$/i.exec(tag);
-    if (low === "unown" || unownAs) {
+    const typeAs = /^type:(.+)$/i.exec(tag);
+    const speed = low === "type" ? 1 : typeAs ? typeSpeed(typeAs[1]) : null;
+    if (speed) {
+      open = `<span class="ptre1-fx-type">`;
+      perLetter = true;
+    } else if (low === "unown" || unownAs) {
       const family = unownAs ? fontFamily(unownAs[1]) : fontFamily(unownFont());
       open = `<span class="ptre1-unown" style="font-family:${family ?? "'Unown'"}">`;
       unown = true;
@@ -432,9 +456,10 @@ export function renderMarkup(text, placeholder = () => undefined) {
     if (open) {
       if (perLetter && !letterDepth) index = 0;
       out += open;
-      stack.push({ close, letters: perLetter, unown });
+      stack.push({ close, letters: perLetter, unown, speed });
       if (perLetter) letterDepth++;
       if (unown) unownDepth++;
+      if (speed) speeds.push(speed);
       continue;
     }
     const value = placeholder(tag);
@@ -1108,8 +1133,12 @@ async function runCommand(step, ctx) {
       return true;
     }
     case "voice": {
-      const { speaker, voice } = parseVoice(args);
-      if (speaker) ctx.voices.set(speaker, voice);
+      const { speaker, voice, reset } = parseVoice(args);
+      if (reset && speaker) ctx.voices.delete(speaker);
+      else if (reset) {
+        ctx.voice = DEFAULT_VOICE;
+        ctx.voices.clear();
+      } else if (speaker) ctx.voices.set(speaker, voice);
       else ctx.voice = voice;
       if (voice) await loadVoice(voice);
       return true;
@@ -1708,7 +1737,7 @@ const STYLE = `
   .ptre1-ch {
     display: inline-block; white-space: pre;
     animation-name: var(--fx-m, none), var(--fx-c, none), var(--fx-r, none);
-    animation-duration: var(--fx-md, 1s), var(--fx-cd, 1s), calc(var(--i, 0) * var(--fx-rs, 0s));
+    animation-duration: var(--fx-md, 1s), var(--fx-cd, 1s), var(--t, 0s);
     animation-timing-function: ease-in-out, linear, linear;
     animation-iteration-count: infinite, infinite, 1;
     animation-fill-mode: none, none, none;
@@ -1718,7 +1747,7 @@ const STYLE = `
   .ptre1-fx-wave2 { --fx-m: ptre1-wave2; --fx-md: 1.4s; --fx-ms: -0.1s; }
   .ptre1-fx-jitter { --fx-m: ptre1-jitter; --fx-md: 0.3s; --fx-ms: -0.07s; }
   .ptre1-fx-rainbow { --fx-c: ptre1-rainbow; --fx-cd: 2s; --fx-cs: -0.12s; }
-  .ptre1-fx-type { --fx-r: ptre1-type; --fx-rs: 0.04s; }
+  .ptre1-fx-type { --fx-r: ptre1-type; }
 
   @keyframes ptre1-shake {
     0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1px, 1px); }

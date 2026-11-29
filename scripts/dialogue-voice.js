@@ -13,15 +13,17 @@
  *   style  "blip"   (Undertale / Deltarune: the same sound at the same pitch)
  *          "babble" (Animal Crossing: pitch set by each letter, plus a little
  *                    randomness, and a random clip when there are several)
- * Script: !voice [Name =] <off | beep | file[,file…]> [pitch] [blip | babble]
+ * Script: !voice [Name =] <off | reset | beep | file[,file…]> [pitch] [blip | babble]
  *
- * Plays through its own Web Audio context at DGA's Interact volume (as !sound does).
+ * Plays through its own Web Audio context at DGA's Interact volume (as !sound does)
+ * times each player's own "Dialogue voice volume" (0–200%).
  */
 
-import { featureEnabled } from "./feature-toggles.js";
+import { MODULE_ID, featureEnabled } from "./feature-toggles.js";
 import { DGA } from "./dylan-modules.js";
 
 export const VOICE_FEATURE = "dialogueVoices";
+const VOLUME_SETTING = "dialogueVoiceVolume";
 const STYLES = ["blip", "babble"];
 /** Least time between two sounds, in seconds: about every other letter at the typing speed. */
 const GAP = { blip: 0.06, babble: 0.075 };
@@ -29,8 +31,10 @@ const GAP = { blip: 0.06, babble: 0.075 };
 export const DEFAULT_VOICE = Object.freeze({ srcs: ["beep"], pitch: 1, style: "blip" });
 
 /**
- * "!voice" arguments -> { speaker, voice } (voice null = silent) or { error }.
+ * "!voice" arguments -> { speaker, voice } (voice null = silent), { speaker, reset: true }, or { error }.
  * speaker is lowercased, or null for the voice of everyone without their own.
+ * "reset" without a speaker: the default voice, and every speaker's own voice cleared;
+ * with one: that speaker goes back to the shared voice.
  */
 export function parseVoice(args) {
   let rest = args.flatMap((a) => String(a).split(/(=)/)).filter(Boolean); // "Oak=beep" too
@@ -42,8 +46,9 @@ export function parseVoice(args) {
     if (!speaker) return { error: "needs a speaker name before =" };
   }
   const [what, ...opts] = rest;
-  if (!what) return { error: "needs off, beep or a sound file" };
+  if (!what) return { error: "needs off, reset, beep or a sound file" };
   if (what.toLowerCase() === "off") return opts.length ? { error: "off takes nothing after it" } : { speaker, voice: null };
+  if (what.toLowerCase() === "reset") return opts.length ? { error: "reset takes nothing after it" } : { speaker, reset: true };
   const srcs = what.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (s.toLowerCase() === "beep" ? "beep" : s));
   let pitch = 1;
   let style = "blip";
@@ -112,10 +117,15 @@ export function loadVoice(voice) {
   return Promise.all((voice?.srcs ?? []).filter((s) => s !== "beep").map(load));
 }
 
+/** DGA's Interact volume times this player's voice volume. */
 function volume() {
   const dga = game.modules.get(DGA);
   const v = dga?.active ? dga.api?.VolumeSettings?.getVolume?.("interact") : undefined;
-  return Number.isFinite(v) ? v : 0.8;
+  let own = 1;
+  try {
+    own = Number(game.settings.get(MODULE_ID, VOLUME_SETTING));
+  } catch {}
+  return (Number.isFinite(v) ? v : 0.8) * (Number.isFinite(own) ? own : 1);
 }
 
 /** Babble pitch: each letter has its own (so a word always sounds the same), plus a little wobble. */
@@ -150,7 +160,7 @@ function play(voice, ch) {
     osc.frequency.setValueAtTime((babble ? 520 : 440) * rate, now);
     if (babble) osc.frequency.exponentialRampToValueAtTime(400 * rate, now + length);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime((babble ? 0.22 : 0.1) * gainValue, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime((babble ? 0.5 : 0.3) * gainValue, now + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + length);
     osc.connect(gain);
     osc.start(now);
@@ -189,5 +199,14 @@ function onAnimationEnd(ev) {
 }
 
 Hooks.once("init", () => {
+  game.settings.register(MODULE_ID, VOLUME_SETTING, {
+    name: "Dialogue voice volume",
+    hint: "How loud the sounds of typed dialogue text are for you, on top of DGA's Interact volume. 100% is normal; above it boosts quiet sound files.",
+    scope: "client",
+    config: true,
+    type: Number,
+    range: { min: 0, max: 2, step: 0.05 },
+    default: 1,
+  });
   document.addEventListener("animationend", onAnimationEnd, true);
 });

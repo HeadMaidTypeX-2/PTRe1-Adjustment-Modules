@@ -5,7 +5,8 @@
 //
 //  Set-up:
 //    - Configure Adjustments → "Dialogue voices" on (the default).
-//    - DGA's Interact volume above 0 (voices play at that volume).
+//    - DGA's Interact volume above 0, and your own "Dialogue voice
+//      volume" in the module settings (voices play at both).
 //    - For the Unown and font pages: upload an Unown font under
 //      Configure Settings → Additional Fonts, with "Unown" in its
 //      name, then reload. Without one, {unown} shows plain capitals
@@ -22,8 +23,10 @@
 -> menu
 
 [menu]
+!voice reset
 {type}What should we test?{/}
 > Default beep -> beep
+> Typing speed -> speed
 > Blip vs babble -> styles
 > Sound files -> files
 > Speaker voices -> speakers
@@ -42,6 +45,26 @@
 Untyped text, like this page, makes no sound at all.
 ---
 {type}{wave}{rainbow}Typed, waving and rainbow, still beeping in time.{/}{/}{/}
+-> menu
+
+// ---------------------------------------------------------------- speed
+[speed]
+{type:slowest}Slowest. Every. Word. Counts.{/}
+---
+{type:slow}Slow: a sound on every letter now.{/}
+---
+{type}Normal speed, for comparison.{/}
+---
+{type:fast}Fast: quick, before it notices us!{/}
+---
+{type:fastest}Fastest: the sounds thin out so they don't buzz.{/}
+---
+{type:0.7}A custom speed (0.7×),{/} {type:3}then suddenly three times faster,{/} {type:slower}and then… very… slow.{/}
+---
+Untyped text appears at once, {type}and the typed part follows.{/}
+---
+!voice beep babble
+{type:slow}{wave}Slow babble, waving.{/}{/}
 -> menu
 
 // ---------------------------------------------------------------- styles
@@ -100,7 +123,9 @@ Untyped text, like this page, makes no sound at all.
 @Oak: {type}Oak is silenced now; the others keep theirs.{/}
 @Professor Elm: {type}Still babbling!{/}
 @
-!voice beep
+!voice Oak = reset
+@Oak: {type}"Oak = reset": Oak is back on the shared beep.{/}
+@
 -> menu
 
 // ---------------------------------------------------------------- fonts
