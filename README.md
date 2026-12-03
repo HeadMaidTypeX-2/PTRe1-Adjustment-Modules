@@ -68,10 +68,6 @@ Independent components, each under `scripts/`.
      feature's own prerequisite (Acrobatics, Athletics, Stealth), read from the data rather
      than hardcoded
 
-   It also fixes the class gate for multi-word Class Rework classes. PTR compared
-   `glamour-weaver` with the item's `glamour-weaver-cr` slug, so a Class Rework Glamour
-   Weaver never qualified for Fey Law. This affected 37 classes and 221 features.
-
    Grouped prerequisites added in PTR 4.4.3.58 (`All A or B options` followed by `A: …` and
    `B: …` lines, as on Type Ace (Dark) (Class Rework)) are checked as a whole: the feature
    qualifies when every line of at least one group passes, and each line still gets the "or"
