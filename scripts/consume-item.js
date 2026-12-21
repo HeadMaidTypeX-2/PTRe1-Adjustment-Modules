@@ -67,15 +67,34 @@ class ConsumeItemRuleElement extends RuleElementPTU {
     async onCombatEnd()   { if (this.trigger === "onCombatEnd")  await this.#consume(); }
     async onRoundStart()  { if (this.trigger === "onRoundStart") await this.#consume(); }
 
-    /** @override */
+    /** Checks this rule has already handled, so one roll never consumes twice. */
+    #handledChecks = new WeakSet();
+
+    /**
+     * PTR 4.5+: rolls dispatch `afterRoll({ check, domains, rollOptions, rolls })`.
+     * @override
+     */
+    async afterRoll(context = {}) {
+        const check = context?.check;
+        if (!check) return; // older PTR used afterRoll for other things; only real checks count
+        await this.#onRoll(check, context.domains ?? check.selectors, context.rollOptions ?? check.targetOptions);
+    }
+
+    /** PTR before 4.5: rolls call `afterRollAsync(check, rolls)`. */
     async afterRollAsync(check, _rolls) {
-        if (this.ignored || this.trigger !== "onRoll") return;
+        await this.#onRoll(check, check?.selectors, check?.targetOptions);
+    }
+
+    async #onRoll(check, domains, rollOptions) {
+        if (this.ignored || this.trigger !== "onRoll" || !check) return;
+        if (this.#handledChecks.has(check)) return;
 
         const selectors = this.selectors ?? [];
         if (selectors.length === 0) return;
-        if (!selectors.some(s => check.selectors.includes(s))) return;
+        if (!selectors.some(s => (domains ?? []).includes(s))) return;
 
-        await this.#consume(check.targetOptions);
+        this.#handledChecks.add(check);
+        await this.#consume(rollOptions);
     }
 
     /* -------------------------------------------- */
