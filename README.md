@@ -2,7 +2,7 @@
 
 A small bundle of fixes and infrastructure for a **PTU** (system id `ptu`) world on
 **Foundry V13/V14**, kept in one module so it installs and updates from one place.
-Targets the PTR **release** line (`righthandofvecna/fvtt-ptr`), **`4.4.3.60` or later** (checked against 4.5.0.2).
+Targets the PTR **release** line (`righthandofvecna/fvtt-ptr`), **`4.4.3.60` or later** (checked against 4.5.0.3).
 Earlier releases of this module match earlier system versions: use 0.7.0 on 4.4.3.37, and the
 last 0.8.x release before the predicate rework on 4.4.3.44, and v14.2.2 on 4.4.3.57–4.4.3.59.
 
@@ -122,6 +122,9 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
 - **`tile-config-scroll.js`** — makes DGA's Puzzle tab in Tile Config scroll, and keeps the tab
   bar and **Update Tile** button in view. The tab has no scroll bar of its own, so on a small
   screen a Reinforcements Platform's settings pushed both out of reach.
+- **`tile-interact-fix.js`** — DGA 1.0.10 stopped tile interactions from reaching through walls, but
+  a solid tile's own edges count as walls, so boulders, signs, trees and rocks blocked themselves.
+  This ignores the tile's own edges; real walls in between still block.
 - **`reinforcement-unlinked.js`** — DGA 1.0.8+ runs the Reinforcements Platform's triggers
   itself, including Round End, start round, wait-while-occupied and adding spawns to combat.
   This module's own Round End handler was removed, because running both spawned every

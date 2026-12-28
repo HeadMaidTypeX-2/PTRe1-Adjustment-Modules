@@ -91,6 +91,11 @@ export const FEATURES = [
     description: "DGA's Puzzle tab has no scroll bar, so on a tall tile (such as a Reinforcements Platform) the tab bar and the Update Tile button can end up out of reach. This makes the tab scroll and keeps both in view. Takes effect the next time a tile's window opens.",
   },
   {
+    id: "tileInteractFix", group: "Pokémon Assets / Dylan's General Automations", live: true, requires: ["dylans-general-automations"],
+    title: "Interact with solid tiles",
+    description: "DGA 1.0.10 won't interact with a tile through a wall, but solid tiles (boulders, signs, trees and rocks) count as walls and so block themselves. This ignores the tile's own edges; real walls in between still block.",
+  },
+  {
     id: "reinforcements", group: "Pokémon Assets / Dylan's General Automations", live: true, requires: ["dylans-general-automations"],
     title: "Reinforcements Platform: unlinked spawns",
     description: "DGA 1.0.8+ handles the platform's triggers, start round and waiting itself. This adds a per-tile 'Spawn unlinked tokens' option (in the placement dialog and DGA's Reinforcements section of Tile Config, default on), so reinforcements spawned from one actor don't share one sheet — PTR forces every actor to be linked. Turning this off spawns linked tokens again.",

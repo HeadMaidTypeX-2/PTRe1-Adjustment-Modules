@@ -1577,6 +1577,35 @@ async function onRegionInteract(region, entry, tokenDoc) {
   return true;
 }
 
+/**
+ * Facing a token and pressing Interact. Pokémon Assets 1.0.10 gives every Pokémon token a default
+ * line, and DGA asks tokens before tiles and regions, so a dialogue on the region or tile under
+ * the Pokémon would never play. Offer that dialogue first.
+ */
+async function onTokenInteract(facingDoc, tokenDoc) {
+  if (!featureEnabled(FEATURE) || busy.has(tokenDoc?.id)) return false;
+  const facing = facingDoc?.object;
+  const token = tokenDoc?.object;
+  if (!facing || !token) return false;
+  // The cell of the facing token nearest to us (its own cell, unless it is larger than 1x1).
+  const from = canvas.grid.getCenterPoint(token.center);
+  const nearest = (value, start, size, cell) => Math.min(Math.max(value, start + cell / 2), start + Math.max(size - cell / 2, cell / 2));
+  const cell = canvas.grid.getCenterPoint({
+    x: nearest(from.x, facingDoc.x, facing.w, canvas.grid.sizeX),
+    y: nearest(from.y, facingDoc.y, facing.h, canvas.grid.sizeY),
+  });
+  const entry = { x: cell.x, y: cell.y, elevation: tokenDoc.elevation };
+
+  for (const tile of canvas.tiles.placeables) {
+    if (tile.bounds.contains(entry.x, entry.y) && await onTileInteract(tile.document, tokenDoc)) return true;
+  }
+  if (token.checkCollision(entry, { mode: "any" })) return false;
+  for (const region of canvas.scene.regions) {
+    if (region.testPoint(entry) && await onRegionInteract(region, entry, tokenDoc)) return true;
+  }
+  return false;
+}
+
 /** Facing a tile with a dialogue and pressing Interact. */
 async function onTileInteract(tile, tokenDoc) {
   if (!featureEnabled(FEATURE) || busy.has(tokenDoc?.id)) return false;
@@ -1856,7 +1885,11 @@ Hooks.once("init", () => {
   afterModuleInit(DGA, (dga) => {
     const eligible = () => featureEnabled(FEATURE);
     if (dga.api?.regionInteractions) dga.api.regionInteractions["ptre1-dialogue"] = { eligible, callback: onRegionInteract };
-    if (dga.api?.tileInteractions) dga.api.tileInteractions["ptre1-dialogue"] = { eligible, callback: onTileInteract };
+    if (dga.api?.tileInteractions) dga.api.tileInteractions["ptre1-dialogue"] = { eligible, allowThroughWall: true, callback: onTileInteract };
+    // DGA 1.0.10+. Listed first, so it runs before Pokémon Assets' default Pokémon line.
+    if (dga.api?.tokenInteractions) {
+      dga.api.tokenInteractions = { "ptre1-dialogue": { eligible, callback: onTokenInteract }, ...dga.api.tokenInteractions };
+    }
   });
 });
 
