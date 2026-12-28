@@ -20,6 +20,7 @@
     "scripts/gift-keyword-bridge.js",
     "scripts/evolution-requirements.js",
     "scripts/sliding-ice-fix.js",
+    "scripts/tile-config-scroll.js",
     "scripts/reinforcement-unlinked.js",
     "scripts/trainer-prereq-or-fix.js",
     "scripts/field-move-regions.js",

@@ -119,6 +119,9 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
   dismisses theirs (or if the runner disconnects). Pass the line to skip the question:
   `api.cry({ text: "{name} roars!" })`.
   Turning the feature off shows it to the player who ran it only. Needs Pokémon Assets and DGA.
+- **`tile-config-scroll.js`** — makes DGA's Puzzle tab in Tile Config scroll, and keeps the tab
+  bar and **Update Tile** button in view. The tab has no scroll bar of its own, so on a small
+  screen a Reinforcements Platform's settings pushed both out of reach.
 - **`reinforcement-unlinked.js`** — DGA 1.0.8+ runs the Reinforcements Platform's triggers
   itself, including Round End, start round, wait-while-occupied and adding spawns to combat.
   This module's own Round End handler was removed, because running both spawned every
