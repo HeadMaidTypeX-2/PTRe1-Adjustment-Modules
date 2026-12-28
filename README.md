@@ -2,9 +2,9 @@
 
 A small bundle of fixes and infrastructure for a **PTU** (system id `ptu`) world on
 **Foundry V13/V14**, kept in one module so it installs and updates from one place.
-Targets the PTR **release** line (`righthandofvecna/fvtt-ptr`), **`4.4.3.57` or later**.
+Targets the PTR **release** line (`righthandofvecna/fvtt-ptr`), **`4.4.3.60` or later** (checked against 4.5.0.2).
 Earlier releases of this module match earlier system versions: use 0.7.0 on 4.4.3.37, and the
-last 0.8.x release before the predicate rework on 4.4.3.44.
+last 0.8.x release before the predicate rework on 4.4.3.44, and v14.2.2 on 4.4.3.57–4.4.3.59.
 
 All components are additive and register at runtime. **No system files are edited.**
 
@@ -16,8 +16,8 @@ Everything is on by default.
 
 - **Live** features take effect immediately.
 - **Reload** features patch the system or Foundry once at startup. Changing one asks to reload
-  the world. These are ConsumeItem, the evolution add-ons, the trainer OR-prerequisite fix, the
-  Automated Animations shim and the Stylish Shop adapter.
+  the world. These are ConsumeItem, the evolution add-ons, the trainer OR-prerequisite fix and
+  the Stylish Shop adapter.
 - A feature whose required module isn't active is marked *Inactive* and does nothing either way.
 
 Switching off one of the DGA replacements (the cell picker, Sliding Ice, or Reinforcements' Via
@@ -44,18 +44,15 @@ Independent components, each under `scripts/`.
 1. **`ptr-capability-ruler.js`** — recolours the native token drag-ruler
    (green / yellow / red) based on the dragged token's movement capability for the
    selected Movement Action. *(Requires libWrapper.)*
-2. **`aa-user-author-shim.js`** — restores `ChatMessage#user` as an alias of
-   `ChatMessage#author`, which Foundry V14 removed. Without it, Automated Animations'
-   PTU handler throws and animations never play. No-op on V13.
-3. **`ptu-adapter.js`** — registers a PTU adapter with Stylish Shop's
+2. **`ptu-adapter.js`** — registers a PTU adapter with Stylish Shop's
    `registerSystemAdapter` API, so the shop reads descriptions from `system.effect` and prices
    from `system.cost`. Currency is configured separately: in the GlitchSmith Library currency
    dialog, point a sheet currency at `system.money`.
-4. **`gift-keyword-bridge.js`** — copies each item's PTU `system.keywords` into
+3. **`gift-keyword-bridge.js`** — copies each item's PTU `system.keywords` into
    Stylish Relationship Tracker's `giftTags` flag, lowercased, so item keywords work as gift
    tags without hand-tagging. It only adds tags and never removes ones you added by hand. It
    syncs on item create and update, and a one-time backfill runs for the GM on load.
-5. **`trainer-prereq-or-fix.js`** — fixes "or" prerequisites in the Trainer Level-Up window.
+4. **`trainer-prereq-or-fix.js`** — fixes "or" prerequisites in the Trainer Level-Up window.
    PTR matched one pattern against the whole string, so only one alternative was ever
    checked. `Adept Guile or Stealth` ignored Stealth, Tutelage-style `Level 10 or Two of …`
    checked only the level, and Athlete ignored Novice Athletics. Each alternative is now
@@ -74,11 +71,6 @@ Independent components, each under `scripts/`.
    fixes above.
 
    The window still shows PTR's original text. Remove once fixed upstream.
-6. **`unlinked-attacker-fix.js`** — PTR's chat cards find the attacker and move only for a
-   linked token (`message/base.js` matches `Actor.<id>` only). When an unlinked token attacks,
-   such as a Reinforcements Platform spawn, Apply Damage fails with `item is null` and the
-   attacker's effects, drain and recoil are skipped. The card's actor and item lookups now fall
-   back to the stored UUID (`Scene.….Token.….Actor.…`). Remove once fixed upstream.
 
 ### Pokémon Assets / Dylan's General Automations fixes
 
@@ -298,7 +290,8 @@ Each is a no-op unless Dylan's General Automations (DGA) is active.
    **Fields**
    - **Trigger** — `onRoll` (default), `onTurnStart`/`End`, `onCombatStart`/`End`,
      `onRoundStart`, `onCreate`, `onDelete`.
-   - **Selectors** — (`onRoll` only) roll-domain selectors that must match, e.g. `move-attack`.
+   - **Selectors** — (`onRoll` only) roll-domain selectors that must match, e.g. `attack`,
+     `melee-attack`, `<item id>-attack`, `skill-check`.
    - **Item UUID** — compendium UUID to consume; matched on owned items' `sourceId`. Blank = self.
    - **Item Slug** — alternative to UUID; matches an owned item by slug (e.g. `basic-ball`).
    - **Amount** — quantity removed per trigger (resolvable; default 1).
@@ -370,6 +363,11 @@ that use them keep working unchanged:
   `grant-equip-aware.js`). For these grants, keep `reevaluateOnUpdate: true` and an
   `item:equipped` predicate.
 
+**Moved upstream by 4.4.3.60 and removed here:**
+
+- `unlinked-attacker-fix.js`: chat cards now find an unlinked attacker's actor and move.
+- `aa-user-author-shim.js`: PTR defines `ChatMessage#user` itself, for Automated Animations.
+
 **Rewritten in 4.4.3.46: evolution gating.** PTR now gates evolutions with native
 predicates. This module's own restriction grammar and `evolution-drop-targets.js` were
 removed. Component 6 now only adds to the native system.
@@ -377,7 +375,7 @@ removed. Component 6 now only adds to the native system.
 ## Requirements
 
 - Foundry VTT V13 or V14
-- System: `ptu` (PTR release line, `4.4.3.57` or later)
+- System: `ptu` (PTR release line, `4.4.3.60` or later)
 - Optional: Dylan's General Automations **1.0.8+** and Pokémon Assets 1.0.8+ for the
   Pokémon Assets / DGA fixes
 - [libWrapper](https://github.com/ruipin/fvtt-lib-wrapper) (declared as a required dependency)

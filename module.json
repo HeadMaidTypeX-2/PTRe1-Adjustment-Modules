@@ -1,7 +1,7 @@
 {
   "id": "PTRe1-Adjustment-Modules",
   "title": "PTRe1 Adjustment Modules",
-  "description": "Fixes and infrastructure for a PTR (system id 'ptu', 4.4.3.57+) world on Foundry V13/V14: capability-coloured drag ruler, ChatMessage#user shim for Automated Animations, a PTU adapter for Stylish Shop, a ConsumeItem rule element, item-keyword gift tags, and add-ons for PTR's native evolution predicates, plus fixes for Pokémon Assets / Dylan's General Automations: a Sliding Ice handler that never strands tokens, Rock Climb / Waterfall region behaviors, and unlinked Reinforcements Platform spawns.",
+  "description": "Fixes and infrastructure for a PTR (system id 'ptu', 4.4.3.60+) world on Foundry V13/V14: capability-coloured drag ruler, a PTU adapter for Stylish Shop, a ConsumeItem rule element, item-keyword gift tags, and add-ons for PTR's native evolution predicates, plus fixes for Pokémon Assets / Dylan's General Automations: a Sliding Ice handler that never strands tokens, Rock Climb / Waterfall region behaviors, and unlinked Reinforcements Platform spawns.",
   "version": "0.9.0",
   "compatibility": {
     "minimum": "13",
@@ -15,8 +15,6 @@
   "esmodules": [
     "scripts/feature-toggles.js",
     "scripts/ptr-capability-ruler.js",
-    "scripts/aa-user-author-shim.js",
-    "scripts/unlinked-attacker-fix.js",
     "scripts/ptu-adapter.js",
     "scripts/init.js",
     "scripts/gift-keyword-bridge.js",
@@ -50,7 +48,7 @@
         "id": "ptu",
         "type": "system",
         "compatibility": {
-          "minimum": "4.4.3.57"
+          "minimum": "4.4.3.60"
         }
       }
     ]
